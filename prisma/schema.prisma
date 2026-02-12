@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  learner
+  teacher
+  admin
+}
+
+enum LearnerTrack {
+  CAPS
+  NSC_REWRITE
+}
+
+enum AssignmentType {
+  lesson
+  quiz
+  assessment
+}
+
+model User {
+  id                  String           @id @default(cuid())
+  role                UserRole
+  name                String
+  email               String           @unique
+  phone               String
+  hashedPassword      String
+  preferredLanguage   String?
+  ageBracket          String?
+  schoolName          String?
+  province            String?
+  parentConsentNotice Boolean          @default(false)
+  termsAcceptedAt     DateTime?
+  privacyAcceptedAt   DateTime?
+  chatConsent         Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+  learnerProfile      LearnerProfile?
+  teacherProfile      TeacherProfile?
+  enrollments         Enrollment[]
+  progress            Progress[]
+  quizzes             Quiz[]
+  lessonPlans         LessonPlan[]
+  assessments         Assessment[]
+  classes             Class[]
+  classMembers        ClassMember[]
+  assignmentsCreated  Assignment[]     @relation("AssignmentCreator")
+  auditLogs           AuditLog[]
+  messages            Message[]
+}
+
+model LearnerProfile {
+  userId        String       @id
+  track         LearnerTrack
+  grade         Int
+  province      String?
+  schoolName    String?
+  goalsJson     Json
+  reduceMotion  Boolean      @default(false)
+  theme         String       @default("system")
+  lowBandwidth  Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TeacherProfile {
+  userId             String   @id
+  gradesTaughtJson   Json
+  subjectsTaughtJson Json
+  schoolName         String?
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subject {
+  id         String           @id @default(cuid())
+  name       String
+  code       String           @unique
+  phase      String
+  isActive   Boolean          @default(true)
+  curriculum CurriculumNode[]
+  enrollments Enrollment[]
+  progress   Progress[]
+  quizzes    Quiz[]
+  classes    Class[]
+  messages   Message[]
+}
+
+model CurriculumNode {
+  id            String   @id @default(cuid())
+  grade         Int
+  subjectId     String
+  term          Int
+  topic         String
+  lessonTitle   String
+  lessonOrder   Int
+  contentJson   Json
+  difficultyTag String
+  examObjective String?
+  examSkills    Json?
+  pastPapers    Json?
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+}
+
+model Enrollment {
+  id            String   @id @default(cuid())
+  learnerUserId String
+  subjectId     String
+  grade         Int
+  track         LearnerTrack
+  createdAt     DateTime @default(now())
+  learner       User     @relation(fields: [learnerUserId], references: [id], onDelete: Cascade)
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+}
+
+model Progress {
+  id            String   @id @default(cuid())
+  learnerUserId String
+  subjectId     String
+  grade         Int
+  topic         String
+  masteryLevel  String
+  timeSpentSec  Int      @default(0)
+  updatedAt     DateTime @updatedAt
+  learner       User     @relation(fields: [learnerUserId], references: [id], onDelete: Cascade)
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+}
+
+model Quiz {
+  id            String   @id @default(cuid())
+  learnerUserId String
+  subjectId     String
+  grade         Int
+  topic         String
+  questionsJson Json
+  score         Float
+  createdAt     DateTime @default(now())
+  learner       User     @relation(fields: [learnerUserId], references: [id], onDelete: Cascade)
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+}
+
+model LessonPlan {
+  id            String   @id @default(cuid())
+  teacherUserId String
+  grade         Int
+  subjectId     String
+  term          Int
+  topic         String
+  planJson      Json
+  createdAt     DateTime @default(now())
+  teacher       User     @relation(fields: [teacherUserId], references: [id], onDelete: Cascade)
+}
+
+model Assessment {
+  id             String   @id @default(cuid())
+  teacherUserId  String
+  grade          Int
+  subjectId      String
+  assessmentJson Json
+  memoJson       Json
+  rubricJson     Json
+  createdAt      DateTime @default(now())
+  teacher        User     @relation(fields: [teacherUserId], references: [id], onDelete: Cascade)
+}
+
+model Class {
+  id            String        @id @default(cuid())
+  teacherUserId String
+  name          String
+  joinCode      String        @unique
+  grade         Int
+  subjectId     String
+  createdAt     DateTime      @default(now())
+  teacher       User          @relation(fields: [teacherUserId], references: [id], onDelete: Cascade)
+  subject       Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  members       ClassMember[]
+  assignments   Assignment[]
+}
+
+model ClassMember {
+  id            String   @id @default(cuid())
+  classId       String
+  learnerUserId String
+  joinedAt      DateTime @default(now())
+  class         Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  learner       User     @relation(fields: [learnerUserId], references: [id], onDelete: Cascade)
+}
+
+model Assignment {
+  id            String         @id @default(cuid())
+  classId       String
+  creatorUserId String
+  type          AssignmentType
+  refId         String
+  dueDate       DateTime
+  createdAt     DateTime       @default(now())
+  class         Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  creator       User           @relation("AssignmentCreator", fields: [creatorUserId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String
+  metadataJson Json
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  userId    String
+  subjectId String?
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+}
